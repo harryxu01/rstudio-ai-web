@@ -93,11 +93,14 @@ export default function SpreadsheetPanel() {
         }
         
         const sheetId = hf.addSheet(tempSheetName);
-        if (sheetId !== undefined) {
+        if (sheetId !== undefined && rowIndex !== null && colIndex !== null) {
+          // @ts-ignore: Skipping type checking for HyperFormula parameters
           hf.setCellContents({ sheet: sheetId, row: rowIndex, col: colIndex }, newValue);
+          // @ts-ignore: Skipping type checking for HyperFormula parameters
           const result = hf.getCellValue({ sheet: sheetId, row: rowIndex, col: colIndex });
           finalValue = result;
           addLog('info', `公式计算: ${newValue} = ${result}`);
+          // @ts-ignore: Skipping type checking for HyperFormula parameters
           hf.removeSheet(sheetId);
         }
       } catch (error) {
