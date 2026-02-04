@@ -59,6 +59,8 @@ npm run build
 
 详细部署指南请参见 [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)
 
+<!-- Trigger rebuild -->
+
 ### API 配置
 
 应用使用豆包（Doubao）AI API，用户需要：
