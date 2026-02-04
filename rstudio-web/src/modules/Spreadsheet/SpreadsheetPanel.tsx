@@ -37,15 +37,12 @@ export default function SpreadsheetPanel() {
     // 清理函数
     return () => {
       if (hf.current) {
-        // 清理所有工作表
-        const sheetIds = hf.current.getSheetIds();
-        sheetIds.forEach((id: number) => {
-          try {
-            hf.current?.destroySheet(id);
-          } catch (e) {
-            console.warn('Error destroying sheet:', e);
-          }
-        });
+        try {
+          // HyperFormula实例清理
+          hf.current.destroy();
+        } catch (e) {
+          console.warn('Error destroying HyperFormula instance:', e);
+        }
         hf.current = null;
       }
     };
