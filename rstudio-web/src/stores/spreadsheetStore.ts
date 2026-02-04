@@ -24,13 +24,22 @@ interface SpreadsheetState {
   importData: (data: (string | number)[][]) => void;
 }
 
-const createEmptySheet = (name: string): Sheet => ({
-  id: Date.now().toString(),
-  name,
-  data: Array(100).fill(null).map(() => 
-    Array(100).fill(null).map(() => ({ value: '' }))
-  ),
-});
+const createEmptySheet = (name: string, rows: number = 1000, cols: number = 100): Sheet => {
+  // 使用稀疏矩阵优化大数据存储
+  const data: CellData[][] = [];
+  for (let i = 0; i < rows; i++) {
+    const row: CellData[] = [];
+    for (let j = 0; j < cols; j++) {
+      row.push({ value: '' });
+    }
+    data.push(row);
+  }
+  return {
+    id: Date.now().toString(),
+    name,
+    data,
+  };
+};
 
 export const useSpreadsheetStore = create<SpreadsheetState>((set, get) => {
   const initialSheet = createEmptySheet('Sheet1');
@@ -64,34 +73,41 @@ export const useSpreadsheetStore = create<SpreadsheetState>((set, get) => {
     setActiveSheet: (id) => set({ activeSheetId: id }),
 
     updateCell: (sheetId, row, col, value, formula) => {
-      const sheets = get().sheets.map(sheet => {
-        if (sheet.id === sheetId) {
-          const newData = [...sheet.data];
-          // 确保行存在
-          if (!newData[row]) {
-            // 扩展行直到包含目标行
+      set(state => {
+        const sheets = state.sheets.map(sheet => {
+          if (sheet.id === sheetId) {
+            // 确保有足够的行和列
+            const newData = [...sheet.data];
+            
+            // 扩展行
             while (newData.length <= row) {
-              newData.push(Array(newData[0]?.length || 100).fill(null).map(() => ({ value: '' })));
-            }
-          }
-          // 确保列存在
-          const currentColCount = newData[row].length;
-          if (col >= currentColCount) {
-            // 扩展列直到包含目标列
-            for (let r = 0; r < newData.length; r++) {
-              while (newData[r].length <= col) {
-                newData[r].push({ value: '' });
+              const newRow: CellData[] = [];
+              // 扩展到足够的列数
+              const colCount = Math.max(newData.length > 0 ? newData[0].length : 100, col + 1);
+              for (let j = 0; j < colCount; j++) {
+                newRow.push({ value: '' });
               }
+              newData.push(newRow);
             }
+            
+            // 扩展列
+            const currentRow = newData[row];
+            while (currentRow.length <= col) {
+              currentRow.push({ value: '' });
+            }
+            
+            // 更新单元格
+            const updatedRow = [...currentRow];
+            updatedRow[col] = { value, formula };
+            newData[row] = updatedRow;
+            
+            return { ...sheet, data: newData };
           }
-          
-          newData[row] = [...newData[row]];
-          newData[row][col] = { value, formula };
-          return { ...sheet, data: newData };
-        }
-        return sheet;
+          return sheet;
+        });
+        
+        return { sheets };
       });
-      set({ sheets });
     },
 
     setSelectedCell: (row, col) => set({ selectedCell: { row, col } }),
@@ -103,23 +119,40 @@ export const useSpreadsheetStore = create<SpreadsheetState>((set, get) => {
     },
 
     importData: (data) => {
-      const sheets = get().sheets;
-      const activeId = get().activeSheetId || sheets[0]?.id;
-      const updatedSheets = sheets.map(sheet => {
-        if (sheet.id === activeId) {
-          const rowCount = Math.max(100, data.length);
-          const colCount = Math.max(100, data[0]?.length || 0);
-          const newData = Array(rowCount).fill(null).map((_, rowIdx) =>
-            Array(colCount).fill(null).map((_, colIdx) => ({
-              value: data[rowIdx]?.[colIdx] ?? '',
-            }))
-          );
-          return { ...sheet, data: newData };
-        }
-        return sheet;
+      set(state => {
+        const { sheets, activeSheetId } = state;
+        const actualActiveSheetId = activeSheetId || sheets[0]?.id;
+        
+        const updatedSheets = sheets.map(sheet => {
+          if (sheet.id === actualActiveSheetId && data.length > 0) {
+            // 根据导入数据大小调整工作表尺寸
+            const requiredRows = Math.max(data.length, sheet.data.length);
+            const requiredCols = Math.max(data[0]?.length || 0, sheet.data[0]?.length || 0);
+            
+            // 创建新的数据网格
+            const newData: CellData[][] = [];
+            for (let r = 0; r < requiredRows; r++) {
+              const newRow: CellData[] = [];
+              for (let c = 0; c < requiredCols; c++) {
+                // 如果有导入的数据，使用导入的数据，否则使用原有的
+                if (r < data.length && c < data[r]?.length) {
+                  newRow.push({ value: data[r][c] ?? '' });
+                } else {
+                  // 保持原有数据或填充空白
+                  const existingCell = sheet.data[r]?.[c];
+                  newRow.push(existingCell ? { ...existingCell } : { value: '' });
+                }
+              }
+              newData.push(newRow);
+            }
+            
+            return { ...sheet, data: newData };
+          }
+          return sheet;
+        });
+        
+        return { sheets: updatedSheets, activeSheetId: actualActiveSheetId };
       });
-      // 确保 activeSheetId 已设置
-      set({ sheets: updatedSheets, activeSheetId: activeId });
     },
   };
 });

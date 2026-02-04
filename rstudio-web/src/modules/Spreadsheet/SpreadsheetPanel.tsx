@@ -28,7 +28,28 @@ export default function SpreadsheetPanel() {
   const { addLog } = useConsoleStore();
 
   // 初始化 HyperFormula
-  const [hf] = useState(() => HyperFormula.buildEmpty({ licenseKey: 'gpl-v3' }));
+  const hf = useRef<any>(null);
+
+  // 初始化和清理 HyperFormula 实例
+  useEffect(() => {
+    hf.current = HyperFormula.buildEmpty({ licenseKey: 'gpl-v3' });
+
+    // 清理函数
+    return () => {
+      if (hf.current) {
+        // 清理所有工作表
+        const sheetIds = hf.current.getSheetIds();
+        sheetIds.forEach((id: number) => {
+          try {
+            hf.current?.destroySheet(id);
+          } catch (e) {
+            console.warn('Error destroying sheet:', e);
+          }
+        });
+        hf.current = null;
+      }
+    };
+  }, []);
 
   // 设置默认活动 sheet
   useEffect(() => {
@@ -76,6 +97,11 @@ export default function SpreadsheetPanel() {
 
   // 单元格值变化处理
   const onCellValueChanged = useCallback((event: CellValueChangedEvent) => {
+    if (!hf.current) {
+      addLog('error', 'HyperFormula未初始化');
+      return;
+    }
+    
     const { colDef, newValue, rowIndex } = event;
     const colIndex = (colDef.field as string).charCodeAt(0) - 65;
     
@@ -86,22 +112,19 @@ export default function SpreadsheetPanel() {
       try {
         // 创建临时工作表进行公式计算
         const tempSheetName = 'temp_calc';
-        const existingSheetId = hf.getSheetId(tempSheetName);
+        const existingSheetId = hf.current.getSheetId(tempSheetName);
         
         if (existingSheetId !== undefined) {
-          hf.removeSheet(existingSheetId);
+          hf.current.destroySheet(existingSheetId);
         }
         
-        const sheetId = hf.addSheet(tempSheetName);
+        const sheetId = hf.current.addSheet(tempSheetName);
         if (sheetId !== undefined && rowIndex !== null && colIndex !== null) {
-          // @ts-ignore: Skipping type checking for HyperFormula parameters
-          hf.setCellContents({ sheet: sheetId, row: rowIndex, col: colIndex }, newValue);
-          // @ts-ignore: Skipping type checking for HyperFormula parameters
-          const result = hf.getCellValue({ sheet: sheetId, row: rowIndex, col: colIndex });
+          hf.current.setCellContents({ sheet: sheetId, row: Number(rowIndex), col: Number(colIndex) }, newValue);
+          const result = hf.current.getCellValue({ sheet: sheetId, row: Number(rowIndex), col: Number(colIndex) });
           finalValue = result;
           addLog('info', `公式计算: ${newValue} = ${result}`);
-          // @ts-ignore: Skipping type checking for HyperFormula parameters
-          hf.removeSheet(sheetId);
+          hf.current.destroySheet(sheetId);
         }
       } catch (error) {
         addLog('error', `公式错误: ${(error as Error).message || newValue}`);
@@ -110,19 +133,19 @@ export default function SpreadsheetPanel() {
 
     // 更新 store
     if (activeSheet && rowIndex !== null) {
-      useSpreadsheetStore.getState().updateCell(activeSheet.id, rowIndex, colIndex, finalValue, newValue);
+      useSpreadsheetStore.getState().updateCell(activeSheet.id, Number(rowIndex), Number(colIndex), finalValue, newValue);
     }
-  }, [activeSheet, hf, addLog]);
+  }, [activeSheet, addLog]);
 
   // 单元格选中处理
   const onCellClicked = useCallback((event: CellClickedEvent) => {
     const { colDef, rowIndex, value } = event;
     const colIndex = (colDef.field as string).charCodeAt(0) - 65;
     if (rowIndex !== null) {
-      setSelectedCell(rowIndex, colIndex);
+      setSelectedCell(Number(rowIndex), Number(colIndex));
     }
     
-    const cellData = rowIndex !== null ? activeSheet?.data[rowIndex]?.[colIndex] : undefined;
+    const cellData = rowIndex !== null ? activeSheet?.data[Number(rowIndex)]?.[Number(colIndex)] : undefined;
     setFormulaBarValue(cellData?.formula || String(value || ''));
   }, [activeSheet, setSelectedCell]);
 
@@ -219,7 +242,7 @@ export default function SpreadsheetPanel() {
           value={formulaBarValue}
           onChange={(e) => setFormulaBarValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && selectedCell && activeSheet) {
+            if (e.key === 'Enter' && selectedCell && activeSheet && hf.current) {
               useSpreadsheetStore.getState().updateCell(
                 activeSheet.id,
                 selectedCell.row,
@@ -272,7 +295,7 @@ export default function SpreadsheetPanel() {
             {sheets.length > 1 && (
               <button
                 className="close-tab"
-                onClick={(e) => {
+                onClick={(e: React.MouseEvent) => {
                   e.stopPropagation();
                   deleteSheet(sheet.id);
                 }}
@@ -282,7 +305,7 @@ export default function SpreadsheetPanel() {
             )}
           </div>
         ))}
-        <button className="add-sheet-btn" onClick={addSheet} title="添加工作表">
+        <button className="add-sheet-btn" onClick={(e) => { e.stopPropagation(); addSheet(); }} title="添加工作表">
           +
         </button>
       </div>

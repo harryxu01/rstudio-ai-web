@@ -15,7 +15,8 @@ const DEFAULT_MODEL = 'doubao-seed-1-8-251228';
 
 // 将表格数据转换为文本格式
 const spreadsheetToText = (maxRows = 50, maxCols = 10): string => {
-  const { sheets, activeSheetId } = useSpreadsheetStore.getState();
+  const spreadsheetState = useSpreadsheetStore.getState();
+  const { sheets, activeSheetId } = spreadsheetState;
   const activeSheet = sheets.find(s => s.id === activeSheetId) || sheets[0];
   
   if (!activeSheet || !activeSheet.data) {
@@ -60,8 +61,9 @@ const spreadsheetToText = (maxRows = 50, maxCols = 10): string => {
 };
 
 // 解析 AI 指令并执行表格操作
-const executeSpreadsheetCommand = (command: string): string => {
-  const { sheets, activeSheetId, updateCell } = useSpreadsheetStore.getState();
+const executeSpreadsheetCommand = (command: string, updateCell: (sheetId: string, row: number, col: number, value: string | number, formula?: string) => void): string => {
+  const spreadsheetState = useSpreadsheetStore.getState();
+  const { sheets, activeSheetId } = spreadsheetState;
   const activeSheet = sheets.find(s => s.id === activeSheetId) || sheets[0];
   
   if (!activeSheet) return '未找到活动表格';
@@ -299,7 +301,7 @@ export default function ChatInterface() {
             userMessage.toUpperCase().includes('SET') ||
             lowerMsg.includes('求和') ||
             userMessage.toUpperCase().includes('SUM')) {
-          const result = executeSpreadsheetCommand(userMessage);
+          const result = executeSpreadsheetCommand(userMessage, useSpreadsheetStore.getState().updateCell);
           if (result !== '无法识别的指令') {
             addLog('info', `表格操作: ${result}`);
           }

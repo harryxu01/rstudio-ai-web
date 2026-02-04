@@ -231,10 +231,16 @@ export default function ChartPanel() {
       color: '#5470c6',
     };
 
-    useChartStore.getState().charts.push(newChart);
-    useChartStore.getState().setActiveChart(newChart.id);
+    addChart(newChart.type);
+    // 获取新添加的图表ID并更新数据
+    const updatedCharts = useChartStore.getState().charts;
+    const lastChart = updatedCharts[updatedCharts.length - 1];
+    if (lastChart) {
+      updateChart(lastChart.id, newChart);
+      setActiveChart(lastChart.id);
+    }
     addLog('success', `已从表格生成图表 (${xData.length} 个数据点)`);
-  }, [addLog]);
+  }, [addChart, updateChart, setActiveChart, addLog]);
 
   const chartTypes: { type: ChartType; label: string; icon: string }[] = [
     { type: 'line', label: '折线图', icon: '📈' },
